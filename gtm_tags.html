@@ -1,0 +1,56 @@
+<!-- Tag 1: add the GA4 client ID to every form
+     Triggers: DOM Ready, and the consent tool's "consent saved" event
+     Requires: analytics_storage -->
+<script>
+(function() {
+  if (window.__alsCidListener) return;
+  window.__alsCidListener = true;
+
+  function getCid() {
+    var m = document.cookie.match(/(?:^|;\s*)_ga=([^;]+)/);
+    if (!m) return null;
+    var p = m[1].split('.');
+    return p.length >= 4 ? p[2] + '.' + p[3] : null;
+  }
+
+  document.addEventListener('formdata', function(e) {
+    var cid = getCid();
+    if (cid) { e.formData.set('ga_client_id', cid); }
+  });
+})();
+</script>
+
+<!-- Tag 2: wait for the consent choice, then release the lead tags
+     Trigger: custom event generate_lead -->
+<script>
+(function() {
+  var tries = 0;
+
+  function sendLead(state) {
+    window.dataLayer = window.dataLayer || [];
+    var metaMissing = state.advertising === true && !window.fbq;
+    var segmentMissing = state.analytics === true && !window.analytics;
+    if (metaMissing || segmentMissing) {
+      window.dataLayer.push({ event: 'consent_ready' });
+    }
+    window.dataLayer.push({ event: 'lead_ready' });
+  }
+
+  function check() {
+    var termly = window.Termly;
+    var state = termly && typeof termly.getConsentState === 'function'
+      ? termly.getConsentState() || {}
+      : {};
+
+    if (state.advertising === true || state.analytics === true) {
+      setTimeout(function() { sendLead(state); }, 500);
+    } else if (++tries < 20) {
+      setTimeout(check, 200);
+    } else {
+      sendLead(state);
+    }
+  }
+
+  check();
+})();
+</script>
